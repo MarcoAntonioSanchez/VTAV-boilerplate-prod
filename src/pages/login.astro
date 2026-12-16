@@ -2,7 +2,7 @@
 import Layout from "../layouts/Layout.astro";
 import Container from "../components/layout/Container.astro";
 
-import AuthDemo from "../modules/auth/components/AuthDemo.vue";
+import LoginForm from "../modules/auth/components/LoginForm.vue";
 ---
 
 <Layout title="Iniciar sesión | VTAV">
@@ -19,7 +19,7 @@ import AuthDemo from "../modules/auth/components/AuthDemo.vue";
           <p class="text-body text-text-muted">Inicia sesión para continuar.</p>
         </header>
 
-        <AuthDemo client:load />
+        <LoginForm client:load />
       </section>
     </Container>
   </main>

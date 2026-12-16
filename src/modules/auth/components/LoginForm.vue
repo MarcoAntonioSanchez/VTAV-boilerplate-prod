@@ -2,20 +2,11 @@
 import { ref } from "vue";
 
 import Button from "../../../components/ui/Button.vue";
-import { useAuth } from "../composables/useAuth";
+import { useSession } from "../composables/useSession";
 
-/**
- * Consume el contexto de autenticación proporcionado
- * por AuthProvider.
- */
-const { isAuthenticated, isLoading, error, login, logout } = useAuth();
+const { user, isAuthenticated, isLoading, error, login, logout } = useSession();
 
-/**
- * Estado local de los campos del formulario.
- *
- * Los campos comienzan vacíos para evitar exponer
- * credenciales de demostración.
- */
+// Local form state.
 const username = ref("");
 const password = ref("");
 
@@ -47,7 +38,11 @@ async function handleSubmit(): Promise<void> {
 
       <h2 class="font-heading text-h3 text-text">¡Autenticación exitosa!</h2>
 
-      <p class="text-body text-text-muted">Tu sesión está activa.</p>
+      <p class="text-body text-text-muted">
+        Tu sesión está activa<template v-if="user"
+          >, {{ user.displayName }}</template
+        >.
+      </p>
 
       <Button
         type="button"
