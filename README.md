@@ -189,125 +189,84 @@ The visual catalog should remain the reference for available resources and their
 
 **General rule:** Before creating a visual resource, locate its equivalent in the design system, verify its implementation, and reuse or extend it whenever appropriate.
 
-## 3. Decoupled Authentication (DEMO vs PRODUCTION)
+## 3. Authentication (BFF → NORA)
 
-VTAV provides two independent authentication environments: DEMO and PRODUCTION.
+VTAV-boilerplate-prod is used only for approved projects that run with a backend. Authentication always goes through VTAV's Backend-for-Frontend (BFF), which delegates to the NORA backend. There is no local or demonstration authentication.
 
-Both environments follow the same authentication contract, allowing application components to consume authentication functionality without depending on a specific provider or implementation.
+**The core principle is simple: the browser talks only to the BFF; NORA is the authority.**
 
-**The core principle is simple: share the contract, separate the implementations.**
+### Flow
 
-### Authentication Contract
+```text
+Browser (LoginForm) → /api/auth/* (BFF, server-side) → NORA
+```
 
-The authentication module defines a common contract for the operations exposed to the application:
+- The browser calls VTAV's internal endpoints under `/api/auth/*` from the same origin.
+- The BFF delegates authentication to NORA and keeps NORA's access token on the server.
+- The browser session is an HttpOnly cookie. Browser JavaScript never reads tokens.
+- NORA owns users, roles, and permissions, and checks every data request again.
+- `src/middleware.ts` rejects early: no session → `/login`, role not allowed → 403. This is UX and early rejection; NORA is the real security.
 
-- `login()`: Starts an authentication session.
-- `getCurrentSession()`: Retrieves the current session.
-- `logout()`: Ends the current session.
+### Authentication Module
 
-Components and composables consume this contract without implementing provider-specific authentication logic.
+`src/modules/auth/` is a special module: it is the only one that creates and destroys the session. Other modules consume the session; they never manage it.
 
-The contract defines the expected behavior of authentication providers. Its existence does not imply that every provider or operation has already been implemented.
+| File                               | Runs in | Responsibility                                                  |
+| ---------------------------------- | ------- | --------------------------------------------------------------- |
+| `types/auth.types.ts`              | Browser | `AuthCredentials`, `AuthUser`, `AuthSession`. Never tokens.     |
+| `services/auth.api.ts`             | Browser | `login()`, `getSession()`, `logout()` against `/api/auth/*`.    |
+| `composables/useSession.ts`        | Browser | Session state, loading, and errors for the island that uses it. |
+| `components/LoginForm.vue`         | Browser | Login and logout UI.                                            |
+| `server/auth.nora.ts` (pending)    | Server  | Calls NORA `POST /auth/login`.                                  |
+| `server/session.ts` (pending)      | Server  | Sets, reads, and clears the session cookie.                     |
+| `server/route-access.ts` (pending) | Server  | Which routes need a session and which roles.                    |
 
-### DEMO Environment
+### Internal Endpoints
 
-DEMO provides local authentication without requiring an external backend.
+The browser consumes this contract. The BFF implements it; NORA's own contract defines what the BFF sends upstream.
 
-Its responsibilities include:
+| Endpoint                | Request                  | Response              |
+| ----------------------- | ------------------------ | --------------------- |
+| `POST /api/auth/login`  | `{ username, password }` | 200 `{ user }` \| 401 |
+| `GET /api/auth/session` | —                        | 200 `{ user }` \| 401 |
+| `POST /api/auth/logout` | —                        | 204                   |
 
-- Validate predefined demonstration credentials.
-- Simulate an authenticated session.
-- Persist the session state using browser `localStorage`.
-- Restore the session when the application is reloaded.
-- Clear the session when the user logs out.
-
-DEMO must never store real credentials or authentication tokens.
-
-**Implementation status:** Implemented and verified.
-
-### PRODUCTION Environment
-
-PRODUCTION is designed to provide real authentication through VTAV's Backend-for-Frontend (BFF), which communicates with the NORA backend.
-
-Its intended responsibilities include:
-
-- Consume VTAV's internal authentication endpoints.
-- Delegate authentication to NORA.
-- Keep real access tokens protected on the server.
-- Manage browser sessions through secure HttpOnly cookies.
-- Handle login, session retrieval, and logout.
+Until these endpoints exist, the login page reports that the authentication service is unavailable.
 
 ### NORA Backend Configuration
 
-VTAV will communicate with the NORA backend exclusively through its server-side Backend-for-Frontend (BFF).
-
-The connection will use the private environment variable:
+The BFF reaches NORA through server-only environment variables:
 
 ```env
-NORA_API_URL=https://your-nora-api-url
+NORA_API_URL=http://nora:3000
+NORA_PROJECT_KEY=your-project-key
 ```
 
-This variable must never use the `PUBLIC_` prefix or be accessed by browser-side code.
-
-`NORA_API_URL` is reserved for server-side BFF implementation and must not be required while the application is running in DEMO mode.
-
-The frontend must never communicate directly with NORA or expose backend credentials and access tokens to browser JavaScript.
-
-Until the BFF is implemented and verified, NORA backend integration remains unavailable. The BFF will be responsible for managing communication with NORA and protecting sensitive authentication data from the browser.
-
-**Implementation status:** Pending.
-
-The PRODUCTION environment must remain unavailable until its BFF implementation, internal endpoints, and complete authentication flow have been implemented and verified.
-
-### Environment Selection
-
-The authentication provider is selected explicitly through the `PUBLIC_APP_ENV` environment variable:
-
-```env
-PUBLIC_APP_ENV=demo
-```
-
-Supported values:
-
-- `demo`: Uses local authentication.
-- `production`: Reserved for the future BFF authentication service.
-
-Invalid or unsupported values must produce an explicit configuration error. The application must never silently select a provider.
-
-Although `production` is a supported architectural target, it must remain blocked until its implementation and verification are complete.
+These variables must never use the `PUBLIC_` prefix or be read by browser-side code. They are added with the BFF implementation.
 
 ### Implementation Status
 
-The architecture described in this section defines the intended authentication model for VTAV. It does not imply that every environment or capability has already been implemented.
+| Capability                              | Status      |
+| --------------------------------------- | ----------- |
+| Login UI and browser session client     | Implemented |
+| Internal endpoints `/api/auth/*` (BFF)  | Pending     |
+| HttpOnly session cookie management      | Pending     |
+| Route protection in `src/middleware.ts` | Pending     |
+| Authentication through NORA             | Pending     |
 
-Current implementation status:
-
-| Capability                              | Status                   |
-| --------------------------------------- | ------------------------ |
-| Shared authentication contract          | Implemented              |
-| DEMO authentication                     | Implemented and verified |
-| DEMO session persistence                | Implemented and verified |
-| DEMO session restoration                | Implemented and verified |
-| DEMO logout                             | Implemented and verified |
-| PRODUCTION authentication through NORA  | Pending                  |
-| VTAV Backend-for-Frontend (BFF)         | Pending                  |
-| Internal authentication endpoints       | Pending                  |
-| HttpOnly session cookie management      | Pending                  |
-| PRODUCTION session retrieval and logout | Pending                  |
-
-The implementation status must be updated whenever these capabilities change. Architectural requirements must never be reported as completed functionality without corresponding code and verification.
+Update this table whenever these capabilities change. Never report a capability as implemented without code and verification.
 
 ### Growth Rules
 
-1. Keep the authentication contract independent from provider implementations.
-2. Keep DEMO and PRODUCTION implementations separate.
-3. Never expose real credentials or access tokens to browser JavaScript.
-4. Keep persistence mechanisms specific to their respective environments.
-5. Keep authentication logic inside the authentication module and its corresponding backend responsibilities.
-6. Allow additional providers in the future without coupling application components to them.
-7. Never consider a provider functional until its implementation and authentication flow have been verified.
+1. The browser never talks to NORA and never sees access tokens.
+2. Only `src/modules/auth/` creates or destroys the session.
+3. Code under a `server/` folder is never imported from components, composables, or browser services.
+4. Never disable Astro's `security.checkOrigin`; `/api/*` writes accept JSON only.
+5. NORA validates every request; VTAV checks are early rejection, not authority.
 
-**VTAV allows projects to start with local demonstration authentication and evolve toward real authentication without coupling their application functionality to a specific provider.**
+### Target Architecture
+
+The target folder structure for modules, the BFF (`src/modules/<domain>/server/`, `src/server/`, `src/middleware.ts`), and the authentication module is documented in `docs/architecture/vtav-prod-architecture.png` (editable source: `vtav-prod-architecture.excalidraw`).
 
 ## 4. Project Initialization and Customization
 
@@ -344,17 +303,15 @@ Every derived project must review and customize the following:
 Review the included examples, routes, and modules before starting development:
 
 - Keep, adapt, or remove the design system catalog according to project needs.
-- Keep or remove authentication depending on project requirements.
 - Replace VTAV-specific branding, metadata, and demonstration content.
 - Review demonstration components and module examples in their existing directories. Keep them as implementation references or remove them when no longer useful.
 - Adapt configuration and implementation references that explicitly depend on VTAV.
-- If authentication is retained, review its page branding, storage identifiers, demo credentials, environment configuration, and provider integration.
-- Remove authentication routes and modules when they are not required.
-- Retain `PUBLIC_APP_ENV` only when the authentication module requires it. Never expose private credentials or secrets through public environment variables.
+- Review the login page branding and the server-only NORA configuration.
+- Never expose private credentials or secrets through public environment variables.
 
 Demonstration examples remain alongside their corresponding components and modules to make their evolution and scalability easier to observe.
 
-Do not assume that optional integrations, authentication providers, or backend services are available in every derived project.
+Every derived project runs with the BFF, NORA, and its own database. Do not assume other optional integrations are available.
 
 Do not remove reusable functionality simply because it originated in VTAV.
 
@@ -399,9 +356,7 @@ Run `pnpm check`, `pnpm format:check`, and `pnpm build` before promoting changes
 
 ## Project Status and Roadmap
 
-Project status, implementation progress, pending work, and milestones are tracked in `docs/ROADMAP.md`.
-
-This file is the single source of truth for project planning and progress.
+Derived projects track their status, implementation progress, pending work, and milestones in `docs/ROADMAP.md`, the single source of truth for project planning and progress. The boilerplate itself does not keep its roadmap inside this repository.
 
 Keep this README focused on project architecture, setup, development guidelines, and customization. Do not duplicate implementation status or pending task lists here.
 

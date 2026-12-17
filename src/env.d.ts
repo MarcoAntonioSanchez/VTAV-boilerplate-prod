@@ -1,8 +1,7 @@
 /// <reference types="astro/client" />
 
 interface ImportMetaEnv {
-  readonly PUBLIC_APP_ENV: "demo" | "production";
-  // more env variables...
+  // Server-only variables (NORA_API_URL, NORA_PROJECT_KEY) arrive with the BFF.
 }
 
 interface ImportMeta {
