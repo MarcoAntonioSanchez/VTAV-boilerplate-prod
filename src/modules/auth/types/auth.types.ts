@@ -1,5 +1,5 @@
 /**
- * Credenciales necesarias para iniciar sesión.
+ * Credentials sent to the BFF to start a session.
  */
 export interface AuthCredentials {
   username: string;
@@ -7,22 +7,19 @@ export interface AuthCredentials {
 }
 
 /**
- * Representación común de una sesión autenticada.
+ * Authenticated user as exposed to the browser.
  *
- * No expone tokens ni detalles específicos del proveedor.
+ * NORA is the authority for users and roles; the BFF derives this
+ * shape from the session. It never includes tokens.
  */
-export interface AuthSession {
-  authenticated: true;
+export interface AuthUser {
+  displayName: string;
+  role: string;
 }
 
 /**
- * Contrato común para cualquier proveedor de autenticación.
- * Las implementaciones local y API deberán respetarlo.
+ * Active session as seen by the browser.
  */
-export interface AuthService {
-  login(credentials: AuthCredentials): Promise<AuthSession>;
-
-  getCurrentSession(): Promise<AuthSession | null>;
-
-  logout(): Promise<void>;
+export interface AuthSession {
+  user: AuthUser;
 }
