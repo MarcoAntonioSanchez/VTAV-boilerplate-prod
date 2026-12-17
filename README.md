@@ -211,27 +211,52 @@ Browser (LoginForm) → /api/auth/* (BFF, server-side) → NORA
 
 `src/modules/auth/` is a special module: it is the only one that creates and destroys the session. Other modules consume the session; they never manage it.
 
-| File                               | Runs in | Responsibility                                                  |
-| ---------------------------------- | ------- | --------------------------------------------------------------- |
-| `types/auth.types.ts`              | Browser | `AuthCredentials`, `AuthUser`, `AuthSession`. Never tokens.     |
-| `services/auth.api.ts`             | Browser | `login()`, `getSession()`, `logout()` against `/api/auth/*`.    |
-| `composables/useSession.ts`        | Browser | Session state, loading, and errors for the island that uses it. |
-| `components/LoginForm.vue`         | Browser | Login and logout UI.                                            |
-| `server/auth.nora.ts` (pending)    | Server  | Calls NORA `POST /auth/login`.                                  |
-| `server/session.ts` (pending)      | Server  | Sets, reads, and clears the session cookie.                     |
-| `server/route-access.ts` (pending) | Server  | Which routes need a session and which roles.                    |
+| File                        | Runs in | Responsibility                                                  |
+| --------------------------- | ------- | --------------------------------------------------------------- |
+| `types/auth.types.ts`       | Browser | `AuthCredentials`, `AuthUser`, `AuthSession`. Never tokens.     |
+| `services/auth.api.ts`      | Browser | `login()`, `getSession()`, `logout()` against `/api/auth/*`.    |
+| `composables/useSession.ts` | Browser | Session state, loading, and errors for the island that uses it. |
+| `components/LoginForm.vue`  | Browser | Login and logout UI.                                            |
+| `server/auth.nora.ts`       | Server  | Calls NORA `POST /auth/login`.                                  |
+| `server/session.ts`         | Server  | Sets, reads, and clears the session cookie.                     |
+| `server/route-access.ts`    | Server  | Which routes need a session and which roles.                    |
 
 ### Internal Endpoints
 
 The browser consumes this contract. The BFF implements it; NORA's own contract defines what the BFF sends upstream.
 
-| Endpoint                | Request                  | Response              |
-| ----------------------- | ------------------------ | --------------------- |
-| `POST /api/auth/login`  | `{ username, password }` | 200 `{ user }` \| 401 |
-| `GET /api/auth/session` | —                        | 200 `{ user }` \| 401 |
-| `POST /api/auth/logout` | —                        | 204                   |
+| Endpoint                | Request                  | Response                                   |
+| ----------------------- | ------------------------ | ------------------------------------------ |
+| `POST /api/auth/login`  | `{ username, password }` | 200 `{ user }` \| 400 \| 401 \| 429 \| 503 |
+| `GET /api/auth/session` | —                        | 200 `{ user }` \| 401                      |
+| `POST /api/auth/logout` | —                        | 204                                        |
 
-Until these endpoints exist, the login page reports that the authentication service is unavailable.
+Writes to `/api/*` must send `Content-Type: application/json`; otherwise the BFF answers 415. The technical account of NORA cannot sign in through VTAV.
+
+### Session
+
+- The `nora_session` cookie is HttpOnly, `SameSite=Lax`, and `Secure` in production. It expires together with NORA's access token.
+- `src/middleware.ts` sets `Astro.locals.user` (`displayName` and `role`, or `null`) on every on-demand route.
+- VTAV reads the token claims without verifying the signature: they only drive the UI and early rejection. NORA verifies the token on every request.
+- Signing out clears the cookie. The token itself remains valid in NORA until it expires.
+
+### Protecting Routes
+
+Add the page and its API routes to `src/modules/auth/server/route-access.ts`:
+
+```ts
+const ROUTE_ACCESS: readonly RouteAccess[] = [
+  { path: "/tasks" },
+  { path: "/api/tasks" },
+  { path: "/admin", roles: ["admin"] },
+];
+```
+
+Each rule also covers the routes below it. Protected pages need `export const prerender = false`: the build fails if a protected page is prerendered, because it would be published as a public file.
+
+### Calling NORA from a Module
+
+`src/server/nora.ts` is the only HTTP client to NORA. It adds the session token and the user IP, and returns `{ ok: true, data }` or `{ ok: false, status, message }`. A module calls it from its own `server/<domain>.nora.ts`, validates `data`, and translates it to its types. `src/modules/auth/server/auth.nora.ts` is the reference.
 
 ### NORA Backend Configuration
 
@@ -239,20 +264,26 @@ The BFF reaches NORA through server-only environment variables:
 
 ```env
 NORA_API_URL=http://nora:3000
-NORA_PROJECT_KEY=your-project-key
+CLIENT_IP_HEADER=cf-connecting-ip
 ```
 
-These variables must never use the `PUBLIC_` prefix or be read by browser-side code. They are added with the BFF implementation.
+| Variable           | Required | Purpose                                                                                                                                                                   |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NORA_API_URL`     | Yes      | NORA base URL on the internal network.                                                                                                                                    |
+| `CLIENT_IP_HEADER` | No       | Header with the real user IP, so that NORA limits requests per user. Set it only when a proxy always overwrites that header: `cf-connecting-ip` behind Cloudflare Tunnel. |
+
+They are declared in `env.schema` (`astro.config.mjs`) and read at runtime through `astro:env/server`. They must never use the `PUBLIC_` prefix or be read by browser-side code. NORA must include the address of the VTAV server in its `TRUST_PROXY`.
 
 ### Implementation Status
 
 | Capability                              | Status      |
 | --------------------------------------- | ----------- |
 | Login UI and browser session client     | Implemented |
-| Internal endpoints `/api/auth/*` (BFF)  | Pending     |
-| HttpOnly session cookie management      | Pending     |
-| Route protection in `src/middleware.ts` | Pending     |
-| Authentication through NORA             | Pending     |
+| Internal endpoints `/api/auth/*` (BFF)  | Implemented |
+| HttpOnly session cookie management      | Implemented |
+| Route protection in `src/middleware.ts` | Implemented |
+| Authentication through NORA             | Implemented |
+| Several projects on one NORA instance   | Pending     |
 
 Update this table whenever these capabilities change. Never report a capability as implemented without code and verification.
 
@@ -343,16 +374,32 @@ A new release must update the package version and create its corresponding Git t
 
 Run all commands from the project root using pnpm.
 
-| Command             | Purpose                                        |
-| ------------------- | ---------------------------------------------- |
-| `pnpm dev`          | Start the development server.                  |
-| `pnpm build`        | Generate the production build.                 |
-| `pnpm preview`      | Preview the production build.                  |
-| `pnpm check`        | Validate Astro and Vue TypeScript diagnostics. |
-| `pnpm format`       | Format project files with Prettier.            |
-| `pnpm format:check` | Verify formatting without modifying files.     |
+| Command             | Purpose                                            |
+| ------------------- | -------------------------------------------------- |
+| `pnpm dev`          | Start the development server.                      |
+| `pnpm build`        | Generate the production build.                     |
+| `pnpm preview`      | Preview the production build.                      |
+| `pnpm start`        | Start the production build with graceful shutdown. |
+| `pnpm check`        | Validate Astro and Vue TypeScript diagnostics.     |
+| `pnpm format`       | Format project files with Prettier.                |
+| `pnpm format:check` | Verify formatting without modifying files.         |
 
 Run `pnpm check`, `pnpm format:check`, and `pnpm build` before promoting changes into a release.
+
+To sign in during development, copy `.env.example` to `.env` and run NORA with its database. See NORA's README to create the first administrator.
+
+## Deployment
+
+VTAV runs as a Node.js server. The `Dockerfile` builds the project and starts it on port 4321 with `server.mjs`, which finishes active requests on `SIGTERM`:
+
+```bash
+docker build -t vtav .
+docker run -p 4321:4321 -e NORA_API_URL=http://nora:3000 vtav
+```
+
+- `NORA_API_URL` and `CLIENT_IP_HEADER` are runtime variables: they are not needed to build the image.
+- Serve VTAV through HTTPS: browsers do not store the session cookie otherwise, except on `localhost`.
+- Publish only VTAV. NORA and PostgreSQL stay on the internal network.
 
 ## Project Status and Roadmap
 

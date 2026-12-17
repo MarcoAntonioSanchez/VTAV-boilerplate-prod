@@ -1,9 +1,10 @@
 /// <reference types="astro/client" />
 
-interface ImportMetaEnv {
-  // Server-only variables (NORA_API_URL, NORA_PROJECT_KEY) arrive with the BFF.
-}
+// Environment variables are declared in `env.schema` (astro.config.mjs).
 
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
+declare namespace App {
+  interface Locals {
+    /** Signed-in user, or null. Set by src/middleware.ts on on-demand routes. */
+    user: import("./modules/auth/types/auth.types").AuthUser | null;
+  }
 }
