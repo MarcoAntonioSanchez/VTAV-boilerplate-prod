@@ -1,0 +1,8 @@
+.git
+.env
+.env.*
+.astro
+dist
+docs
+node_modules
+*.log

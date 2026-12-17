@@ -171,6 +171,35 @@ const emit = defineEmits(["click"]);
   background-color: var(--color-primary-active);
 }
 
+/* Outline, ghost, and link: secondary variants. */
+.button--outline {
+  border-color: var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text);
+}
+
+.button--ghost {
+  background-color: transparent;
+  color: var(--color-text);
+}
+
+.button--link {
+  background-color: transparent;
+  color: var(--color-link);
+}
+
+@media (hover: hover) {
+  .button--outline:not(.is-disabled):hover,
+  .button--ghost:not(.is-disabled):hover {
+    background-color: var(--color-surface-muted);
+  }
+
+  .button--link:not(.is-disabled):hover {
+    color: var(--color-link-hover);
+    text-decoration: underline;
+  }
+}
+
 .button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;

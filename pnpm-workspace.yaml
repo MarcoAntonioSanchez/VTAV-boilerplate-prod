@@ -1,0 +1,6 @@
+packageExtensions:
+  # astro2tsx (astro check) ships @emnapi/core 1.11.3 but does not declare the matching runtime,
+  # so pnpm could resolve an incompatible 2.x version. Remove once upstream declares it.
+  "@astrojs/astro2tsx":
+    dependencies:
+      "@emnapi/runtime": 1.11.3

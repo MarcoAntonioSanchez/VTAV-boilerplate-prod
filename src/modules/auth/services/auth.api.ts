@@ -7,6 +7,8 @@ const BASE_URL = "/api/auth";
 
 const UNAVAILABLE_MESSAGE = "El servicio de autenticación no está disponible.";
 const INVALID_CREDENTIALS_MESSAGE = "Credenciales inválidas.";
+const TOO_MANY_ATTEMPTS_MESSAGE =
+  "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.";
 
 /**
  * Error raised when an auth request cannot be completed.
@@ -67,6 +69,10 @@ export async function login(
     throw new AuthError(INVALID_CREDENTIALS_MESSAGE, 401);
   }
 
+  if (response.status === 429) {
+    throw new AuthError(TOO_MANY_ATTEMPTS_MESSAGE, 429);
+  }
+
   if (!response.ok) {
     throw new AuthError(UNAVAILABLE_MESSAGE, response.status);
   }
@@ -95,7 +101,11 @@ export async function getSession(): Promise<AuthSession | null> {
  * Ends the current session.
  */
 export async function logout(): Promise<void> {
-  const response = await request("/logout", { method: "POST" });
+  const response = await request("/logout", {
+    method: "POST",
+    // The BFF accepts only JSON writes.
+    headers: { "Content-Type": "application/json" },
+  });
 
   if (!response.ok) {
     throw new AuthError(UNAVAILABLE_MESSAGE, response.status);
